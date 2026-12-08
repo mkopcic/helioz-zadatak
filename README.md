@@ -14,6 +14,17 @@ Mermaid diagram):
   <img src="docs/images/family-tree.png" alt="Family tree as an indented hierarchy and as a Mermaid diagram" width="49%">
 </p>
 
+🧭 **Where to look first:**
+
+| What | Where |
+| ---- | ----- |
+| 🔁 No self-parent, no cycles | [`app/Rules/NoParentCycle.php`](app/Rules/NoParentCycle.php) |
+| 🧾 Validation | [`app/Http/Requests/PersonRequest.php`](app/Http/Requests/PersonRequest.php) |
+| 🧬 Children kept on delete (`ON DELETE SET NULL`) | [`database/migrations/2026_12_08_091333_create_people_table.php`](database/migrations/2026_12_08_091333_create_people_table.php) |
+| 🧪 Tests for the rules and the API | [`tests/Feature/PersonApiTest.php`](tests/Feature/PersonApiTest.php) |
+| 🌳 Tree and Mermaid diagram from the list | [`resources/js/family.js`](resources/js/family.js) |
+| ⚖️ Why it is built this way | The **Assumptions and trade-offs** section below |
+
 ---
 
 ## 🧱 Stack
@@ -311,8 +322,11 @@ Taken from the git history and the session logs (8 December 2026, local time):
 | 10:36–11:56 | Activity log, API request logging, documentation (commit `e5ec58c`); includes a break of about 70 minutes, not counted | ~10 min |
 | 12:00–12:20 | Review: rate limiting, [docs/security.md](docs/security.md), edge cases with tests, basic UI pass, documentation | ~20 min |
 | 12:20–12:40 | Database review: cycle check in one recursive query, a seeder with 1,000 people, a name index measured and left out, daily activity log cleanup, tests and documentation | ~20 min |
+| 12:40–14:00 | Final pass before sending: rate limiting in the API documentation, README notes (queues and events, frontend test plan, API versioning, where to look first), screenshots, a check from a fresh clone | ~80 min |
 
-- ⏱️ **Time spent:** about 1 hour 50 minutes of work, inside the 2-hour box. The task itself took about
+- ⏱️ **Time spent:** about 3 hours of work in total, so over the 2-hour box. Everything the task asks
+  for was finished at 10:34, about an hour in (35 minutes of project setup and 22 minutes for the task);
+  all the work after that is extras, review and documentation. The task itself took about
   22 minutes because the decisions (data model, integrity rules, order of work, two-parent design) were written down
   before that phase and the code was written by an AI assistant from them (see "Use of AI assistance").
   Reading the task and preparing those decisions happened before 09:37 and is not in the git history.
@@ -320,7 +334,8 @@ Taken from the git history and the session logs (8 December 2026, local time):
   backend with the integrity rules → factory and seeder → tests for the rules → React flow → indented
   tree → Mermaid → README. All steps were finished. Extras afterwards: development tools (Debugbar,
   Log Viewer, Scramble), the activity log with API logging, rate limiting, a review pass for edge cases,
-  and a database review (recursive cycle check, activity log retention).
+  a database review (recursive cycle check, activity log retention), and a final pass before sending
+  (API documentation, README explanations, screenshots).
 
 Not done, consciously:
 
