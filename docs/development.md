@@ -81,5 +81,12 @@ the tools above:
 | 🗄️ The `activity_log` table | Boost `database-query`, or `php artisan tinker --execute 'dump(Spatie\Activitylog\Models\Activity::latest("id")->take(5)->pluck("description")->all())'` |
 | 🐞 The queries behind a request | Debugbar on `/` (the React app's API calls appear as AJAX requests) |
 
-🧹 Old activity entries can be removed with `php artisan activitylog:clean` (older than 365 days by default,
-set in `config/activitylog.php`).
+🧹 **Activity log retention:** `activitylog:clean --force` runs daily from the scheduler (`routes/console.php`)
+and removes entries older than 365 days (`config/activitylog.php`). Locally the scheduler runs only while
+`php artisan schedule:work` is open; `php artisan schedule:list` shows the task, and the command can also be
+run by hand.
+
+📈 **Many people:** `php artisan db:seed --class=LargeFamilySeeder` adds 1,000 generated people (40 families,
+up to 9 generations, same data on every run) on top of the sample family, without activity log entries.
+Useful for the list, the tree, the Mermaid diagram and the queries in Debugbar.
+`php artisan migrate:fresh --seed` returns to the sample family.

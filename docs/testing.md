@@ -47,14 +47,16 @@ vendor/bin/pest                          # runner directly, same arguments
 
 Everything is tested through the HTTP API, the same path the React frontend uses.
 
-**🛡️ `tests/Feature/PersonApiTest.php`** (29 tests), grouped with `describe()` per action
+**🛡️ `tests/Feature/PersonApiTest.php`** (32 tests), grouped with `describe()` per action
 (`index`, `store`, `show`, `update`, `destroy`). The `NoParentCycle` rule is used only by this endpoint,
 so it is tested through it rather than with a separate rule test.
 
 - 🚫 A person cannot be their own parent (`422`, dedicated message).
 - 🔁 A parent change that would create a cycle is rejected (`422`), both for a direct child and for a
-  descendant several generations down. No false positives: moving a person to another branch and
-  clearing the parent are allowed.
+  descendant several generations down (up to 20). No false positives: moving a person to another branch
+  and clearing the parent are allowed.
+- 🧮 The cycle check uses the same number of queries for a 2- and a 20-generation line (one recursive
+  query, not one per ancestor), and still answers when the data already contains a cycle.
 - 🧒 Deleting a person keeps their children and sets their `parent_id` to `null`; grandchildren keep
   their own parent.
 - ⚠️ Validation messages: required names, name length, birth year (not in the future, at least 1,
@@ -67,13 +69,15 @@ so it is tested through it rather than with a separate rule test.
   including names with quotes and diacritics.
 - 🔒 On every rejected request the database stays unchanged.
 
-**📝 `tests/Feature/ActivityLogTest.php`** (8 tests): the activity log and its copy in `laravel.log`.
+**📝 `tests/Feature/ActivityLogTest.php`** (10 tests): the activity log and its copy in `laravel.log`.
 
 - `created`, `updated` (only the changed fields, old and new), `moved` (names the old and the new
   parent) and `deleted` (with `children_kept_without_parent`).
 - The source of a change: `api` with method and path, or `console`.
 - A rejected update records nothing; the seeded sample family records nothing.
 - Every activity is also written to the application log (`Log::spy()`).
+- 🧹 Retention: `activitylog:clean --force` is scheduled daily, and it removes entries older than 365 days
+  while keeping newer ones (time moved with `travel`).
 
 **📜 `tests/Feature/LogApiRequestsTest.php`** (3 tests): one log line per API request.
 

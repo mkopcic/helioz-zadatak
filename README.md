@@ -67,6 +67,13 @@ composer check        # Pint (style check) + Larastan + Pest
 
 Details on each tool and what is tested: [docs/testing.md](docs/testing.md).
 
+📈 To see the app with many people (1,000 generated people in 40 families, up to 9 generations deep), add
+them on top of the sample family:
+
+```bash
+php artisan db:seed --class=LargeFamilySeeder    # php artisan migrate:fresh --seed returns to the sample family
+```
+
 ---
 
 ## 🔌 API
@@ -106,8 +113,8 @@ Example response (`GET /api/people/9`):
 ### 🛡️ Data-integrity rules
 
 - 🚫 **Not your own parent:** rejected with a dedicated validation message.
-- 🔁 **No cycles:** on update, the API walks up the ancestor chain from the proposed parent;
-  if it reaches the person being edited, the request is rejected with `422`
+- 🔁 **No cycles:** on update, one recursive query (`WITH RECURSIVE`) collects every ancestor of the
+  proposed parent; if the person being edited is among them, the request is rejected with `422`
   (rule class `App\Rules\NoParentCycle`, used by `PersonRequest`).
   On create a cycle is impossible (a new person has no descendants), so only existence is checked.
 - 🧒 **Delete keeps children:** `parent_id` is a foreign key with `ON DELETE SET NULL`
@@ -201,11 +208,20 @@ Code (`resources/js`):
 - 🌳 **Tree built on the client.** The full list is needed for the table anyway; a separate tree endpoint
   would duplicate data. At a much larger scale this would move to the server (or a recursive CTE).
 - 📄 **No pagination or search** (out of scope), so `GET /api/people` returns everything.
+- 📇 **No index on the names yet, measured on purpose.** An index on `(last_name, first_name, id)` matches
+  the list's sort order, so it looks like an obvious win. Measured on 102,000 people in SQLite, it made the
+  full list (today's API) twice as slow, 187 → 373 ms, because reading every row through the index costs
+  more than one sort. It only pays off with pagination: the first page went from 13.27 to 0.14 ms and a
+  cursor page from 20.26 to 0.15 ms. So the index belongs in the same change as pagination, not before it.
 - 🔀 **Concurrent edits:** two simultaneous updates could each pass the cycle check and together form a
   cycle. A transaction with row locks would prevent it; it is a conscious omission for this scope.
-- 🔁 **Cycle check walks the ancestor chain** with one query per generation. Family trees are shallow,
-  so this is clear and fast enough; a recursive CTE would do it in one query at a larger scale.
-  The walk also stops on an id it has already seen, so corrupt data cannot loop forever.
+- 🔁 **Cycle check in one recursive query** instead of one query per generation. Measured on 102,000 people
+  with a line of 2,000 generations: 1,999 queries and 129 ms before, 1 query and 1.9 ms after. Real
+  families are about 10 generations deep, where the gain is small, but the cost no longer grows with
+  depth (a test checks that 2 and 20 generations take the same number of queries). `UNION` drops rows
+  already seen, so the query also ends on corrupt data that already contains a cycle (tested). The
+  query builder has no CTE support, so this is the one SQL string in the app, with bound values; it runs
+  on SQLite, MySQL 8, MariaDB and PostgreSQL.
 - 🏛️ **Thin resource controller, no Action or Service classes for CRUD.** Each controller method is one to
   three lines: validation lives in the Form Request and the `NoParentCycle` rule, and "delete keeps
   children" in the foreign key. Single-action (invokable) classes such as `MovePerson` pay off when an
@@ -243,8 +259,9 @@ Code (`resources/js`):
   including names with diacritics, quotes, an apostrophe and parentheses.
 - 📝 **Activity log:** a production dependency (part of the application). There are no users, so no
   "causer" is recorded, only the source (API with IP, or console). The log is not shown in the React app;
-  it is read in `laravel.log` / `/log-viewer` and in the `activity_log` table. Old entries can be removed
-  with `php artisan activitylog:clean` (365 days by default).
+  it is read in `laravel.log` / `/log-viewer` and in the `activity_log` table. Entries older than 365 days
+  are removed by `activitylog:clean`, scheduled daily in `routes/console.php` (it runs where the scheduler
+  runs: `php artisan schedule:work` locally, a cron entry for `schedule:run` in production).
 - 🛠️ **Development tools are dev dependencies** (Debugbar, Log Viewer, Scramble), so `composer install --no-dev`
   leaves them out. Locally they are open, matching the task's scope; Scramble serves docs only in the `local`
   environment and Log Viewer answers `403` in production until a gate is defined.
@@ -271,22 +288,24 @@ Taken from the git history and the session logs (8 December 2026, local time):
 | 10:12–10:34 | The task: steps 1–7 below, plus Scramble, Debugbar and Log Viewer (commit `25292e2`) | ~22 min |
 | 10:36–11:56 | Activity log, API request logging, documentation (commit `e5ec58c`); includes a break of about 70 minutes, not counted | ~10 min |
 | 12:00–12:20 | Review: rate limiting, [docs/security.md](docs/security.md), edge cases with tests, basic UI pass, documentation | ~20 min |
+| 12:20–12:40 | Database review: cycle check in one recursive query, a seeder with 1,000 people, a name index measured and left out, daily activity log cleanup, tests and documentation | ~20 min |
 
-- ⏱️ **Time spent:** about 1.5 hours of work, inside the 2-hour box. The task itself took about 22 minutes
-  because the decisions (data model, integrity rules, order of work, two-parent design) were written down
+- ⏱️ **Time spent:** about 1 hour 50 minutes of work, inside the 2-hour box. The task itself took about
+  22 minutes because the decisions (data model, integrity rules, order of work, two-parent design) were written down
   before that phase and the code was written by an AI assistant from them (see "Use of AI assistance").
   Reading the task and preparing those decisions happened before 09:37 and is not in the git history.
 - 🗺️ **Order of work** (by priority, so that whatever did not fit would be the least important part):
   backend with the integrity rules → factory and seeder → tests for the rules → React flow → indented
   tree → Mermaid → README. All steps were finished. Extras afterwards: development tools (Debugbar,
-  Log Viewer, Scramble), the activity log with API logging, rate limiting and a review pass for edge cases.
+  Log Viewer, Scramble), the activity log with API logging, rate limiting, a review pass for edge cases,
+  and a database review (recursive cycle check, activity log retention).
 
 Not done, consciously:
 
 - 🧪 **No frontend automated tests.** The React flow was checked by hand in the browser (validation errors
   and focus, create, edit with the filtered parent selector, delete with children kept, Esc and Cancel in
   the dialog, tree and diagram refresh, a hostile name in the Mermaid diagram, a 375 px wide screen).
-  The backend, where data integrity lives, is covered by 46 Pest tests, almost all through the HTTP API
+  The backend, where data integrity lives, is covered by 51 Pest tests, almost all through the HTTP API
   (rules, validation and edge cases, CRUD, rate limiting, activity log and API logging).
 - 🔀 **No locking for concurrent edits** (see Assumptions and trade-offs).
 - 🔓 **No authentication or authorization** (out of scope). The plan (Sanctum SPA cookies, ownership, scoped

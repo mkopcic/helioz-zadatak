@@ -15,7 +15,7 @@ place, and what changes once the app has users.
 | 🚦 Rate limiting | `throttle:api`, 60 requests per minute per client IP, `429` with `Retry-After` | `AppServiceProvider`, `bootstrap/app.php` |
 | 🧾 Input validation | Form Request on create and update: types, lengths, birth year range, parent exists, not self, no cycle | `PersonRequest`, `NoParentCycle` |
 | 🧱 Mass assignment | Two layers: the model accepts only its four fields (`#[Fillable]`), and the controller passes only `$request->validated()`; tested with `id` and `created_at` in the body | `Person`, `PersonController` |
-| 💉 SQL injection | All queries go through Eloquent / the query builder with bound parameters; no raw SQL | everywhere |
+| 💉 SQL injection | All queries go through Eloquent / the query builder with bound parameters. The one SQL string (the recursive cycle check, which the query builder cannot express) is a constant with `?` placeholders | everywhere, `NoParentCycle` |
 | 🧬 Data integrity | Foreign key with `ON DELETE SET NULL`, enforced by the database, not only by the app | people migration |
 | 🧼 XSS | React escapes all text; the Mermaid diagram escapes `` " # < > & ` `` in names and runs with `securityLevel: 'strict'` (Mermaid sanitises its SVG output) | `family.js`, `MermaidDiagram.jsx` |
 | 📤 Output shape | API Resource with an explicit field list, so a new column is never exposed by accident | `PersonResource` |
@@ -153,9 +153,10 @@ Related consequences:
 Genealogy data is personal data (names, birth years, family links), and the logs add IP addresses.
 
 - `activity_log` and `laravel.log` both contain names; the activity log also stores the client IP.
-- **Retention:** `php artisan activitylog:clean` removes entries older than 365 days (`config/activitylog.php`).
-  It is not scheduled yet; in production: `Schedule::command('activitylog:clean')->daily()`, and the
-  `daily` log channel with a limited number of days for `laravel.log`.
+- **Retention:** `activitylog:clean` removes activity entries older than 365 days (`config/activitylog.php`)
+  and is scheduled daily in `routes/console.php` (tested). Production needs the scheduler running (a cron
+  entry for `php artisan schedule:run`). `laravel.log` is not rotated yet: the `daily` log channel with a
+  limited number of days would do it.
 - Under GDPR, a request to delete a person would also have to cover their activity log entries and logs,
   not only the `people` row.
 
@@ -182,4 +183,4 @@ Genealogy data is personal data (names, birth years, family links), and the logs
 3. 🧭 Trusted proxies and a per-user rate limit.
 4. 📄 Pagination and a server-side tree for large families.
 5. 🗑️ Soft deletes with a restore that reattaches children, if accidental deletes become a real risk.
-6. 📜 Scheduled log retention and a GDPR erasure procedure.
+6. 📜 Rotation of `laravel.log` and a GDPR erasure procedure (activity log retention is already scheduled).

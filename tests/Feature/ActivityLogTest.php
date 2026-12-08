@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Person;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Log;
 use Spatie\Activitylog\Models\Activity;
 
@@ -132,4 +134,24 @@ test('mirrors every activity to the application log', function () {
             && $context['subject'] === 'Person#'.$response->json('data.id')
             && $context['properties']['source']['type'] === 'api')
         ->once();
+});
+
+test('cleans the activity log every day', function () {
+    $cleanup = collect(app(Schedule::class)->events())
+        ->first(fn (Event $event) => str_contains((string) $event->command, 'activitylog:clean --force'));
+
+    expect($cleanup)->not->toBeNull()
+        ->and($cleanup->expression)->toBe('0 0 * * *');
+});
+
+test('the cleanup removes entries older than a year and keeps newer ones', function () {
+    $this->travel(-400)->days();
+    $old = Person::factory()->create();
+    $this->travelBack();
+    $recent = Person::factory()->create();
+
+    $this->artisan('activitylog:clean --force')->assertSuccessful();
+
+    expect(latestActivityFor($old))->toBeNull()
+        ->and(latestActivityFor($recent))->not->toBeNull();
 });

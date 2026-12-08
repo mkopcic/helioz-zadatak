@@ -2,6 +2,7 @@
 
 use App\Models\Person;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A valid request body for creating or updating a person.
@@ -237,7 +238,39 @@ describe('update', function () {
     })->with([
         'child' => [1],
         'great-grandchild' => [3],
+        'twenty generations down' => [20],
     ]);
+
+    test('checks all ancestors with the same number of queries at any depth', function () {
+        $queriesForChainOf = function (int $generations): int {
+            $deepest = Person::factory()->create();
+            for ($generation = 1; $generation < $generations; $generation++) {
+                $deepest = Person::factory()->for($deepest, 'parent')->create();
+            }
+            $person = Person::factory()->create();
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->putJson("/api/people/{$person->id}", personPayload(['parent_id' => $deepest->id]))->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        expect($queriesForChainOf(20))->toBe($queriesForChainOf(2));
+    });
+
+    test('still answers when the data already contains a cycle', function () {
+        $first = Person::factory()->create();
+        $second = Person::factory()->for($first, 'parent')->create();
+        // Corrupt data written around the API (for example two concurrent updates).
+        DB::table('people')->where('id', $first->id)->update(['parent_id' => $second->id]);
+        $person = Person::factory()->create();
+
+        $response = $this->putJson("/api/people/{$person->id}", personPayload(['parent_id' => $first->id]));
+
+        $response->assertOk();
+    });
 
     test('allows moving a person under someone in another branch', function () {
         $root = Person::factory()->create();
