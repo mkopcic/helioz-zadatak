@@ -6,6 +6,14 @@ Laravel JSON API + React frontend in a single Laravel project, SQLite database.
 > ✅ **Status:** every requirement of the task is implemented, including the Mermaid nice-to-have and
 > automated backend tests. What is left out and why is listed under **⏱️ Time spent and unfinished work**.
 
+The sample family from `php artisan migrate --seed`, as a list and as a family tree (indented hierarchy and
+Mermaid diagram):
+
+<p>
+  <img src="docs/images/people-list.png" alt="People list with name, birth year, parent, and edit and delete actions" width="49%">
+  <img src="docs/images/family-tree.png" alt="Family tree as an indented hierarchy and as a Mermaid diagram" width="49%">
+</p>
+
 ---
 
 ## 🧱 Stack
@@ -208,6 +216,9 @@ Code (`resources/js`):
 - 🌳 **Tree built on the client.** The full list is needed for the table anyway; a separate tree endpoint
   would duplicate data. At a much larger scale this would move to the server (or a recursive CTE).
 - 📄 **No pagination or search** (out of scope), so `GET /api/people` returns everything.
+- 🔢 **No API version in the URL** (`/api/people`, not `/api/v1/people`). The only client is the React app
+  in the same repository, deployed together with the API, so a breaking change updates both at once.
+  A `v1` prefix becomes worth it with the first external client (a mobile app, a partner integration).
 - 📇 **No index on the names yet, measured on purpose.** An index on `(last_name, first_name, id)` matches
   the list's sort order, so it looks like an obvious win. Measured on 102,000 people in SQLite, it made the
   full list (today's API) twice as slow, 187 → 373 ms, because reading every row through the index costs
@@ -316,7 +327,7 @@ Not done, consciously:
 - 🧪 **No frontend automated tests.** The React flow was checked by hand in the browser (validation errors
   and focus, create, edit with the filtered parent selector, delete with children kept, Esc and Cancel in
   the dialog, tree and diagram refresh, a hostile name in the Mermaid diagram, a 375 px wide screen).
-  The backend, where data integrity lives, is covered by 51 Pest tests, almost all through the HTTP API
+  The backend, where data integrity lives, is covered by 50 Pest tests, almost all through the HTTP API
   (rules, validation and edge cases, CRUD, rate limiting, activity log and API logging).
   Next step: **Vitest** for the pure functions in `resources/js/family.js`, which hold the frontend logic
   and need no browser: `buildFamilyTree`, `toMermaid` with `escapeMermaidLabel`, and

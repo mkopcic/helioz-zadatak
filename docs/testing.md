@@ -40,7 +40,8 @@ vendor/bin/pest                          # runner directly, same arguments
   config ignores the values in `phpunit.xml`, so the tests run against `.env`, and `RefreshDatabase` wipes
   `database/database.sqlite`. `composer test` and `composer check` run `config:clear` first for this reason;
   after `optimize`, run `php artisan optimize:clear` before `php artisan test`.
-- **Unit tests** (`tests/Unit`) are plain Pest tests without the Laravel application.
+- **Unit tests** (`tests/Unit`) are plain Pest tests without the Laravel application. There are none yet:
+  every rule is reached through the API, so feature tests cover it.
 - New tests: `php artisan make:test --pest PersonApiTest` (add `--unit` for a unit test).
 
 ### 📋 What is tested
