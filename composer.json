@@ -11,7 +11,9 @@
         "laravel/tinker": "^3.0"
     },
     "require-dev": {
+        "dedoc/scramble": "^0.13.55",
         "fakerphp/faker": "^1.23",
+        "fruitcake/laravel-debugbar": "^4.4",
         "larastan/larastan": "^3.16",
         "laravel/boost": "^2.11",
         "laravel/pail": "^1.2.5",
@@ -19,6 +21,7 @@
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
+        "opcodesio/log-viewer": "^3.24",
         "pestphp/pest": "^5.4",
         "pestphp/pest-plugin-laravel": "^5.0"
     },

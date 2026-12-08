@@ -3,7 +3,8 @@
 A small genealogy application: manage **people** and see their family relationships.
 Laravel JSON API + React frontend in a single Laravel project, SQLite database.
 
-> **Status:** work in progress. Sections marked _TBD_ are filled in at the end of the 2-hour time box.
+> **Status:** every requirement of the task is implemented, including the Mermaid nice-to-have and
+> automated backend tests. What is left out and why: [Time spent and unfinished work](#time-spent-and-unfinished-work).
 
 ---
 
@@ -17,6 +18,8 @@ Laravel JSON API + React frontend in a single Laravel project, SQLite database.
 | Frontend | React via Vite (`@vitejs/plugin-react`), served by the same Laravel app |
 | Tree     | Indented hierarchy + Mermaid diagram (nice-to-have)            |
 | Quality  | Pest tests, Larastan (static analysis), Laravel Pint (code style), see [docs/testing.md](docs/testing.md) |
+| API docs | Scramble: generated from the code, at `/docs/api` with "Try it" |
+| Dev tools | Laravel Boost (MCP), Laravel Debugbar, Log Viewer, see [docs/development.md](docs/development.md) |
 
 ---
 
@@ -41,6 +44,16 @@ npm run dev                     # Vite dev server for React
 
 Open http://localhost:8000.
 
+| URL             | What                                                        |
+| --------------- | ----------------------------------------------------------- |
+| `/`             | The React app (people list, form, family tree)              |
+| `/api/people`   | The JSON API                                                |
+| `/docs/api`     | API documentation with "Try it" (local environment only)    |
+| `/log-viewer`   | Application logs                                            |
+
+With `APP_DEBUG=true` the Laravel Debugbar is shown at the bottom of HTML pages. Details on the
+development tools: [docs/development.md](docs/development.md).
+
 On **Laragon** the app is also available at `http://helioz-zadatak.test` without `php artisan serve`;
 set `APP_URL` in `.env` accordingly. `npm run dev` is still needed (or `npm run build` once).
 
@@ -56,7 +69,8 @@ Details on each tool and what is tested: [docs/testing.md](docs/testing.md).
 
 ## API
 
-Base URL: `/api/people`
+Base URL: `/api/people`. Interactive documentation, generated from the routes, the Form Request and
+the API Resource: `/docs/api`.
 
 | Method      | Endpoint            | Description                  | Success |
 | ----------- | ------------------- | ---------------------------- | ------- |
@@ -72,16 +86,26 @@ Errors: `404` for a missing person, `422` with Laravel's standard `errors` objec
 
 | Field        | Rules                                                                 |
 | ------------ | --------------------------------------------------------------------- |
-| `first_name` | required, string, max length                                          |
-| `last_name`  | required, string, max length                                          |
-| `birth_year` | optional, integer, not in the future                                  |
+| `first_name` | required, string, max 100 characters                                  |
+| `last_name`  | required, string, max 100 characters                                  |
+| `birth_year` | optional, integer, from 1 to the current year                         |
 | `parent_id`  | optional, must reference an existing person, not self, no cycle       |
+
+`PUT` and `PATCH` use the same rules (one Form Request for store and update), so an update sends the
+whole person, as the form does.
+
+Example response (`GET /api/people/9`):
+
+```json
+{ "data": { "id": 9, "first_name": "Matej \"Mate\"", "last_name": "Horvat", "birth_year": 2010, "parent_id": 8 } }
+```
 
 ### Data-integrity rules
 
 - **Not your own parent:** rejected with a dedicated validation message.
 - **No cycles:** on update, the API walks up the ancestor chain from the proposed parent;
-  if it reaches the person being edited, the request is rejected with `422`.
+  if it reaches the person being edited, the request is rejected with `422`
+  (rule class `App\Rules\NoParentCycle`, used by `PersonRequest`).
   On create a cycle is impossible (a new person has no descendants), so only existence is checked.
 - **Delete keeps children:** `parent_id` is a foreign key with `ON DELETE SET NULL`
   (`nullOnDelete()`), so children stay and their parent reference is cleared by the database itself.
@@ -90,15 +114,32 @@ Errors: `404` for a missing person, `422` with Laravel's standard `errors` objec
 
 ## Frontend
 
-- List of all people, add / edit form with a parent selector, delete with confirmation.
-- Validation errors from the API are shown next to the fields; loading and failure states are shown.
+- List of all people, add / edit form with a parent selector, delete with confirmation
+  (the confirmation says how many children will be kept without a parent).
+- Validation errors from the API are shown next to the fields; loading, refreshing, empty and failure
+  states are shown (with "Try again" when the list cannot be loaded).
 - The parent selector excludes the person being edited and all of their descendants
   (a UX aid only; the backend is the source of truth).
-- **Family tree view:** built on the client from `GET /api/people` (map by `parent_id`, roots are
-  people without a parent). The list is refetched after every create / update / delete, so the tree
-  always reflects current data. Each node shows name and birth year when available.
-- **Mermaid diagram:** nodes keyed by ID (`p1["Ana Horvat (1950)"]`), names escaped so quotes and
-  special characters cannot break the Mermaid syntax.
+- **List / Family tree switch.** The tree is built on the client from `GET /api/people` (map by
+  `parent_id`, roots are people without a parent, siblings oldest first). The list is refetched after
+  every create / update / delete, so the tree always reflects current data. Each node shows name and
+  birth year when available.
+- **Mermaid diagram** below the indented tree: nodes keyed by ID (`p1["Ana Horvat (1950)"]`). Characters
+  that could break the syntax or inject markup (`` " # < > & ` ``) are turned into Mermaid entity codes,
+  and Mermaid runs with `securityLevel: 'strict'`. Mermaid is loaded only when the tree is opened.
+
+Code (`resources/js`):
+
+| File                          | Responsibility                                                      |
+| ----------------------------- | ------------------------------------------------------------------- |
+| `api.js`                      | `fetch` wrapper: JSON, `ApiError` with status and validation errors |
+| `usePeople.js`                | Loads the list, `reload()` after every change, aborts stale requests |
+| `family.js`                   | Pure helpers: label, tree building, descendants, Mermaid definition |
+| `components/App.jsx`          | Layout, list / tree switch, delete flow                             |
+| `components/PeopleTable.jsx`  | The list                                                            |
+| `components/PersonForm.jsx`   | Add / edit form with server-side validation errors                  |
+| `components/FamilyTree.jsx`   | Indented hierarchy                                                  |
+| `components/MermaidDiagram.jsx` | Mermaid diagram                                                   |
 
 ---
 
@@ -114,7 +155,22 @@ Errors: `404` for a missing person, `422` with Laravel's standard `errors` objec
 - **No pagination or search** (out of scope), so `GET /api/people` returns everything.
 - **Concurrent edits:** two simultaneous updates could each pass the cycle check and together form a
   cycle. A transaction with row locks would prevent it; it is a conscious omission for this scope.
-- _TBD: any further assumptions made during implementation._
+- **Cycle check walks the ancestor chain** with one query per generation. Family trees are shallow,
+  so this is clear and fast enough; a recursive CTE would do it in one query at a larger scale.
+  The walk also stops on an id it has already seen, so corrupt data cannot loop forever.
+- **Integrity in the database where possible:** "delete keeps children" is the foreign key's
+  `ON DELETE SET NULL`, not application code, so it also holds for deletes outside the API.
+- **Validation limits** that the task leaves open: names up to 100 characters, birth year from 1 to the
+  current year. A full update is required (`PUT` and `PATCH` share the Form Request).
+- **No React router, no data-fetching library.** One screen with a list / tree switch; plain `fetch` and
+  a refetch after every change keep the list, the tree and the diagram consistent at the cost of one
+  extra request.
+- **Tree and diagram are read-only;** editing happens in the list. Siblings are ordered oldest first,
+  unknown birth years last.
+- **Deterministic seeder** (hand-written family, not random data), so every reviewer sees the same tree,
+  including names with diacritics, quotes, an apostrophe and parentheses.
+- **Development tools are dev dependencies** (Debugbar, Log Viewer, Scramble). Log Viewer and the API docs
+  have no authentication, matching the task's scope; Scramble only serves docs in the `local` environment.
 
 ---
 
@@ -130,10 +186,19 @@ while an indented hierarchy would have to show a person under each parent (or pi
 
 ## Time spent and unfinished work
 
-_TBD: filled in at the end of the time box._
+- **Time spent:** _TODO: fill in the actual time._
+- **Order of work** (by priority, so that whatever did not fit would be the least important part):
+  backend with the integrity rules → factory and seeder → tests for the rules → React flow → indented
+  tree → Mermaid → README. All steps were finished.
 
-- Time spent: _TBD_
-- Unfinished: _TBD_
+Not done, consciously:
+
+- **No frontend automated tests.** The React flow was checked by hand in the browser (validation errors,
+  create, edit with the filtered parent selector, delete with children kept, tree and diagram refresh,
+  a hostile name in the Mermaid diagram). The backend rules, where data integrity lives, are covered
+  by 22 Pest tests through the HTTP API.
+- **No locking for concurrent edits** (see Assumptions and trade-offs).
+- **No editing from the tree or the diagram** (read-only views; interactive diagram editing is out of scope).
 
 ---
 
@@ -142,5 +207,17 @@ _TBD: filled in at the end of the time box._
 Developed with Claude Code, with **Laravel Boost** and its **MCP server** giving the assistant access to
 the project context (routes, database schema, logs, version-specific Laravel documentation).
 
-_TBD: short description of what AI was used for (e.g. scaffolding, reviewing validation logic, tests)._
+How the work was split:
+
+- **My part:** the architecture and technical decisions (one project, no starter kit, SQLite, cycle check
+  as a rule class, tree built on the client, delete via `ON DELETE SET NULL`, the two-parent design),
+  the order of work, and a review after every step. Where the assistant's guidelines and my decisions
+  differed (for example the test file layout), it had to ask me instead of choosing.
+- **The assistant's part:** writing the code step by step from those decisions (files generated with
+  `php artisan make:`), checking Laravel 13 APIs with Boost's `search-docs` before using them, writing
+  the Pest tests, and running `composer check` (Pint, Larastan, Pest) after every step.
+- **Verification:** besides the test suite, the cycle tests were checked to fail when the rule is removed
+  from the Form Request, and the React flow was exercised in a browser, including a deliberately hostile
+  name to test the Mermaid escaping.
+
 All code has been reviewed and I can explain every part of it.

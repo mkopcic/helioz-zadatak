@@ -42,9 +42,12 @@ virtual host). Laragon is optional; `php artisan serve` works the same.
 | `nunomaduro/collision`         | 8.9.6   | `^8.6`     | Readable CLI error output |
 | `laravel/pail`                 | 1.3.0   | `^1.2.5`   | Tail application logs in the terminal |
 | `laravel/pao`                  | 1.1.6   | `^1.0.6`   | Agent-optimised output for test and lint tools |
+| `fruitcake/laravel-debugbar`   | 4.4.5   | `^4.4`     | Debug bar on HTML pages (queries, timing, AJAX requests), see [development.md](development.md) |
+| `opcodesio/log-viewer`         | 3.24.2  | `^3.24`    | Log viewer in the browser at `/log-viewer`, see [development.md](development.md) |
+| `dedoc/scramble`               | 0.13.55 | `^0.13.55` | API documentation generated from the code at `/docs/api`, see [development.md](development.md) |
 
 Changes from the Laravel skeleton: PHPUnit replaced by Pest (PHPUnit stays as Pest's own dependency),
-Larastan and Laravel Boost added.
+Larastan, Laravel Boost, Laravel Debugbar, Log Viewer and Scramble added.
 
 ---
 

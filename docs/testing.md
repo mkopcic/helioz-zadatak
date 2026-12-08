@@ -42,14 +42,22 @@ vendor/bin/pest                          # runner directly, same arguments
 ### What is tested
 
 The focus is on the data-integrity rules from the task, tested through the HTTP API
-(the same path the React frontend uses):
+(the same path the React frontend uses). All API tests are in `tests/Feature/PersonApiTest.php`,
+grouped with `describe()` per action (`index`, `store`, `show`, `update`, `destroy`).
+The `NoParentCycle` rule is used only by this endpoint, so it is tested through it rather than
+with a separate rule test.
 
-- A person cannot be their own parent (`422`).
-- A parent change that would create a cycle is rejected (`422`).
-- Deleting a person keeps their children and sets their `parent_id` to `null`.
-- Basic CRUD responses and status codes (`200`, `201`, `204`, `404`, `422`).
-
-_The list is updated as tests are added._
+- A person cannot be their own parent (`422`, dedicated message).
+- A parent change that would create a cycle is rejected (`422`), both for a direct child and for a
+  descendant several generations down. No false positives: moving a person to another branch and
+  clearing the parent are allowed.
+- Deleting a person keeps their children and sets their `parent_id` to `null`; grandchildren keep
+  their own parent.
+- Validation messages: required names, name length, birth year (not in the future, at least 1,
+  integer; time is frozen with `travelTo`), parent must exist.
+- CRUD responses and status codes (`200`, `201`, `204`, `404`, `422`) and the response shape,
+  including names with quotes and diacritics.
+- On every rejected request the database stays unchanged.
 
 ---
 
