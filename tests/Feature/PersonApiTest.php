@@ -33,6 +33,16 @@ describe('index', function () {
             ->assertJsonPath('data.1.first_name', 'Ivo')
             ->assertJsonPath('data.2.first_name', 'Marko');
     });
+
+    test('keeps people with the same name in the order they were added', function () {
+        $first = Person::factory()->create(['first_name' => 'Ana', 'last_name' => 'Horvat']);
+        $second = Person::factory()->create(['first_name' => 'Ana', 'last_name' => 'Horvat']);
+
+        $this->getJson('/api/people')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.1.id', $second->id);
+    });
 });
 
 describe('store', function () {
@@ -113,6 +123,44 @@ describe('store', function () {
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['parent_id' => 'The selected parent id is invalid.']);
         $this->assertDatabaseEmpty('people');
+    });
+
+    test('trims names and treats a name of only spaces as missing', function () {
+        $this->postJson('/api/people', personPayload(['first_name' => '  Ana  ', 'last_name' => '   ']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['last_name' => 'The last name field is required.'])
+            ->assertJsonMissingValidationErrors(['first_name']);
+
+        $this->postJson('/api/people', personPayload(['first_name' => '  Ana  ']))
+            ->assertCreated()
+            ->assertJsonPath('data.first_name', 'Ana');
+    });
+
+    test('returns 422 for values of the wrong type', function (string $field, mixed $value, string $message) {
+        $response = $this->postJson('/api/people', personPayload([$field => $value]));
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors([$field => $message]);
+        $this->assertDatabaseEmpty('people');
+    })->with([
+        'name as a number' => ['first_name', 123, 'The first name field must be a string.'],
+        'name as a list' => ['last_name', ['Horvat'], 'The last name field must be a string.'],
+        'parent as text' => ['parent_id', 'abc', 'The parent id field must be an integer.'],
+    ]);
+
+    test('accepts a birth year sent as a numeric string and returns it as a number', function () {
+        $response = $this->postJson('/api/people', personPayload(['birth_year' => '1950']));
+
+        $response->assertCreated()
+            ->assertJsonPath('data.birth_year', 1950);
+    });
+
+    test('ignores fields that are not part of a person', function () {
+        $response = $this->postJson('/api/people', personPayload(['id' => 500, 'created_at' => '2000-01-01']));
+
+        $response->assertCreated();
+        expect($response->json('data.id'))->not->toBe(500)
+            ->and(Person::query()->sole()->created_at->year)->not->toBe(2000);
     });
 });
 

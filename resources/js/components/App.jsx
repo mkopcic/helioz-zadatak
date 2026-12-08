@@ -3,6 +3,7 @@ import { deletePerson } from '../api';
 import { childrenByParentId, personLabel } from '../family';
 import { usePeople } from '../usePeople';
 import Alert from './Alert';
+import ConfirmDialog from './ConfirmDialog';
 import FamilyTree from './FamilyTree';
 import MermaidDiagram from './MermaidDiagram';
 import PeopleTable from './PeopleTable';
@@ -24,54 +25,56 @@ export default function App() {
     const [view, setView] = useState('list');
     // null = form closed, { person: null } = adding, { person } = editing.
     const [formState, setFormState] = useState(null);
+    const [personToDelete, setPersonToDelete] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const [deleteError, setDeleteError] = useState(null);
 
     const isFirstLoad = isLoading && people.length === 0;
+    const childCountToDelete = personToDelete ? childrenByParentId(people).get(personToDelete.id)?.length ?? 0 : 0;
 
     function handleSaved() {
         setFormState(null);
         reload();
     }
 
-    async function handleDelete(person) {
-        const childCount = childrenByParentId(people).get(person.id)?.length ?? 0;
-        const childNote = childCount > 0
-            ? `\n\nTheir ${childCount === 1 ? 'child' : `${childCount} children`} will be kept without a parent.`
-            : '';
+    async function handleDeleteConfirmed() {
+        const person = personToDelete;
 
-        if (!window.confirm(`Delete ${personLabel(person)}?${childNote}`)) {
-            return;
-        }
-
+        setPersonToDelete(null);
         setDeletingId(person.id);
         setDeleteError(null);
 
         try {
             await deletePerson(person.id);
-
+        } catch (deleteFailure) {
+            // 404: someone else already deleted this person, which is the outcome the user asked for.
+            if (deleteFailure.status !== 404) {
+                setDeleteError(`Could not delete ${personLabel(person)}: ${deleteFailure.message}`);
+            }
+        } finally {
             if (formState?.person?.id === person.id) {
                 setFormState(null);
             }
-        } catch (deleteFailure) {
-            setDeleteError(`Could not delete ${personLabel(person)}: ${deleteFailure.message}`);
-        } finally {
+
             setDeletingId(null);
             reload();
         }
     }
 
     return (
-        <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-            <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
+            <header className="flex flex-wrap items-end justify-between gap-4 border-b border-gray-200 pb-5">
                 <div>
-                    <h1 className="text-2xl font-semibold">Genealogy</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">Genealogy</h1>
                     <p className="text-sm text-gray-600">People and their parent–child relationships.</p>
                 </div>
-                <nav className="flex gap-4 text-sm">
+                <nav aria-label="Developer links" className="flex flex-wrap gap-2">
                     {links.map((link) => (
-                        <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline">
+                        <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="btn btn-secondary">
                             {link.label}
+                            {/* U+FE0E keeps the arrow as text; without it Windows draws an emoji. */}
+                            <span aria-hidden="true" className="text-gray-400">{'↗︎'}</span>
+                            <span className="sr-only">(opens in a new tab)</span>
                         </a>
                     ))}
                 </nav>
@@ -87,20 +90,20 @@ export default function App() {
                 />
             )}
 
-            <section className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                        <h2 className="text-lg font-semibold">
-                            People {!isFirstLoad && !error && <span className="text-gray-500">({people.length})</span>}
+            <section aria-labelledby="people-heading" className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h2 id="people-heading" className="text-lg font-semibold">
+                            People {!isFirstLoad && !error && <span className="font-normal text-gray-500">({people.length})</span>}
                         </h2>
-                        <div className="flex rounded border border-gray-300 text-sm">
+                        <div role="group" aria-label="View" className="inline-flex rounded-md border border-gray-300 bg-white p-0.5 text-sm">
                             {views.map((option) => (
                                 <button
                                     key={option.id}
                                     type="button"
                                     aria-pressed={view === option.id}
                                     onClick={() => setView(option.id)}
-                                    className={`px-3 py-1 ${view === option.id ? 'bg-gray-800 text-white' : 'hover:bg-gray-100'}`}
+                                    className={`rounded px-3 py-1 font-medium ${view === option.id ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'}`}
                                 >
                                     {option.label}
                                 </button>
@@ -108,12 +111,8 @@ export default function App() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        {isLoading && !isFirstLoad && <span className="text-sm text-gray-500">Refreshing…</span>}
-                        <button
-                            type="button"
-                            onClick={() => setFormState({ person: null })}
-                            className="rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800"
-                        >
+                        {isLoading && !isFirstLoad && <span role="status" className="text-sm text-gray-500">Refreshing…</span>}
+                        <button type="button" onClick={() => setFormState({ person: null })} className="btn btn-primary">
                             Add person
                         </button>
                     </div>
@@ -127,13 +126,17 @@ export default function App() {
                         <button type="button" onClick={reload} className="font-medium underline">Try again</button>
                     </Alert>
                 ) : isFirstLoad ? (
-                    <p className="text-gray-500">Loading people…</p>
+                    <p role="status" className="card px-4 py-6 text-center text-sm text-gray-500">Loading people…</p>
                 ) : people.length === 0 ? (
-                    <p className="text-gray-500">No people yet. Add the first one.</p>
+                    <div className="card flex flex-col items-center gap-3 px-4 py-10 text-center">
+                        <p className="text-sm text-gray-600">No people yet. Add the first one to start the family tree.</p>
+                        <button type="button" onClick={() => setFormState({ person: null })} className="btn btn-primary">
+                            Add person
+                        </button>
+                    </div>
                 ) : view === 'tree' ? (
                     <>
                         <FamilyTree people={people} />
-                        <h3 className="mt-3 font-semibold">Diagram</h3>
                         <MermaidDiagram people={people} />
                     </>
                 ) : (
@@ -141,10 +144,28 @@ export default function App() {
                         people={people}
                         deletingId={deletingId}
                         onEdit={(person) => setFormState({ person })}
-                        onDelete={handleDelete}
+                        onDelete={setPersonToDelete}
                     />
                 )}
             </section>
+
+            {personToDelete && (
+                <ConfirmDialog
+                    key={personToDelete.id}
+                    title={`Delete ${personLabel(personToDelete)}?`}
+                    confirmLabel="Delete"
+                    onConfirm={handleDeleteConfirmed}
+                    onCancel={() => setPersonToDelete(null)}
+                >
+                    <p>This cannot be undone.</p>
+                    {childCountToDelete > 0 && (
+                        <p className="mt-2">
+                            {childCountToDelete === 1 ? 'Their child' : `Their ${childCountToDelete} children`} will be
+                            kept, without a parent.
+                        </p>
+                    )}
+                </ConfirmDialog>
+            )}
         </div>
     );
 }

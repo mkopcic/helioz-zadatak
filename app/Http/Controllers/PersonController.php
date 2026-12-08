@@ -14,13 +14,15 @@ class PersonController extends Controller
     /**
      * List all people.
      *
-     * Sorted by last name, then first name. No pagination (out of scope for this task).
+     * Sorted by last name, then first name (then id, so people with the same name keep a stable order).
+     * No pagination (out of scope for this task).
      */
     public function index(): AnonymousResourceCollection
     {
         $people = Person::query()
             ->orderBy('last_name')
             ->orderBy('first_name')
+            ->orderBy('id')
             ->get();
 
         return PersonResource::collection($people);

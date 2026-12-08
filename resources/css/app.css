@@ -7,3 +7,50 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* A few shared building blocks, so buttons, cards and inputs look the same on every screen. */
+@layer components {
+    .btn {
+        @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .btn-primary {
+        @apply bg-emerald-700 text-white hover:bg-emerald-800;
+    }
+
+    .btn-secondary {
+        @apply border border-gray-300 bg-white text-gray-800 hover:bg-gray-50;
+    }
+
+    .btn-danger {
+        @apply bg-red-700 text-white hover:bg-red-800;
+    }
+
+    .btn-link {
+        @apply rounded px-1.5 py-0.5 text-sm font-medium hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60;
+    }
+
+    .card {
+        @apply rounded-lg border border-gray-200 bg-white shadow-sm;
+    }
+
+    .field-control {
+        @apply w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm;
+    }
+
+    .field-control[aria-invalid='true'] {
+        @apply border-red-600;
+    }
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-emerald-600);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        scroll-behavior: auto !important;
+        transition: none !important;
+    }
+}

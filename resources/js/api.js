@@ -43,9 +43,13 @@ async function request(path, { method = 'GET', body, signal } = {}) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-        const message = response.status === 404
-            ? 'This person no longer exists.'
-            : data?.message ?? `The server responded with an error (${response.status}).`;
+        const messages = {
+            404: 'This person no longer exists.',
+            429: 'Too many requests. Wait a minute and try again.',
+        };
+        const message = messages[response.status]
+            ?? data?.message
+            ?? `The server responded with an error (${response.status}).`;
 
         throw new ApiError(message, response.status, data?.errors ?? {});
     }

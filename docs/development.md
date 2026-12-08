@@ -47,8 +47,10 @@ Boost connects the AI coding assistant (Claude Code) to this Laravel application
 
 - Reads the files in `storage/logs` (`laravel.log` by default), including the API request lines and the
   activity lines described below.
-- 🔓 No access restriction is configured: authentication is out of scope for this task and the package is
-  a dev dependency. A real deployment would define a `viewLogViewer` gate or leave the package out.
+- 🔓 Open locally, with no gate configured (authentication is out of scope for this task). In the
+  `production` environment the package answers `403` until a `viewLogViewer` gate is defined
+  (`require_auth_in_production`), and as a dev dependency it is not installed there at all with
+  `composer install --no-dev`. See [security.md](security.md).
 - 🎨 Front-end assets are published to `public/vendor/log-viewer` and committed. After updating the
   package, republish them: `php artisan log-viewer:publish`.
 

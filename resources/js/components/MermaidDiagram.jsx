@@ -7,7 +7,12 @@ let mermaidPromise = null;
 /** Mermaid is large, so it is loaded only when the diagram is first shown. */
 function loadMermaid() {
     mermaidPromise ??= import('mermaid').then(({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+        mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: 'strict',
+            theme: 'neutral',
+            fontFamily: getComputedStyle(document.body).fontFamily,
+        });
 
         return mermaid;
     });
@@ -46,14 +51,18 @@ export default function MermaidDiagram({ people }) {
         };
     }, [definition, diagramId]);
 
-    if (error) {
-        return <Alert>Could not draw the diagram: {error.message}</Alert>;
-    }
-
-    if (!svg) {
-        return <p className="text-sm text-gray-500">Drawing diagram…</p>;
-    }
-
-    // Mermaid's "strict" security level sanitizes the SVG it returns.
-    return <div className="overflow-x-auto rounded border border-gray-200 bg-white p-4" dangerouslySetInnerHTML={{ __html: svg }} />;
+    return (
+        <section aria-labelledby="diagram-heading" className="card p-5">
+            <h3 id="diagram-heading" className="font-semibold">Diagram</h3>
+            <p className="mb-3 text-sm text-gray-500">Arrows point from parent to child.</p>
+            {error ? (
+                <Alert>Could not draw the diagram: {error.message}</Alert>
+            ) : svg ? (
+                // Mermaid's "strict" security level sanitizes the SVG it returns.
+                <div className="overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+            ) : (
+                <p role="status" className="text-sm text-gray-500">Drawing diagram…</p>
+            )}
+        </section>
+    );
 }

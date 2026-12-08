@@ -35,7 +35,11 @@ vendor/bin/pest                          # runner directly, same arguments
 - **Feature tests** (`tests/Feature`) extend `Tests\TestCase` and use `RefreshDatabase`
   (configured once in `tests/Pest.php`), so every test starts with a fresh, migrated database.
 - 🗄️ **Test database:** in-memory SQLite, set in `phpunit.xml` (`DB_DATABASE=:memory:`).
-  The development database `database/database.sqlite` is never touched by tests.
+  The development database `database/database.sqlite` is not touched by tests.
+- ⚠️ **Never run tests with a cached configuration** (after `php artisan optimize` or `config:cache`). A cached
+  config ignores the values in `phpunit.xml`, so the tests run against `.env`, and `RefreshDatabase` wipes
+  `database/database.sqlite`. `composer test` and `composer check` run `config:clear` first for this reason;
+  after `optimize`, run `php artisan optimize:clear` before `php artisan test`.
 - **Unit tests** (`tests/Unit`) are plain Pest tests without the Laravel application.
 - New tests: `php artisan make:test --pest PersonApiTest` (add `--unit` for a unit test).
 
@@ -43,7 +47,7 @@ vendor/bin/pest                          # runner directly, same arguments
 
 Everything is tested through the HTTP API, the same path the React frontend uses.
 
-**🛡️ `tests/Feature/PersonApiTest.php`** (22 tests), grouped with `describe()` per action
+**🛡️ `tests/Feature/PersonApiTest.php`** (29 tests), grouped with `describe()` per action
 (`index`, `store`, `show`, `update`, `destroy`). The `NoParentCycle` rule is used only by this endpoint,
 so it is tested through it rather than with a separate rule test.
 
@@ -55,6 +59,10 @@ so it is tested through it rather than with a separate rule test.
   their own parent.
 - ⚠️ Validation messages: required names, name length, birth year (not in the future, at least 1,
   integer; time is frozen with `travelTo`), parent must exist.
+- 🧩 Edge cases: names are trimmed and a name of only spaces counts as missing; values of the wrong type
+  (a number or a list as a name, text as a parent); a birth year sent as a numeric string is accepted and
+  returned as a number (the React form sends it that way); fields that are not part of a person (`id`,
+  `created_at`) are ignored; people with the same name keep a stable order.
 - 🔌 CRUD responses and status codes (`200`, `201`, `204`, `404`, `422`) and the response shape,
   including names with quotes and diacritics.
 - 🔒 On every rejected request the database stays unchanged.
@@ -72,6 +80,13 @@ so it is tested through it rather than with a separate rule test.
 - `INFO` with status and duration for a successful request.
 - `WARNING` with the validation errors for a rejected cycle (`422`).
 - `WARNING` for a missing person (`404`, logged even though route model binding fails first).
+
+**🚦 `tests/Feature/ApiRateLimitTest.php`** (4 tests): the `throttle:api` limit, 60 requests per minute per IP.
+
+- `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on a normal response.
+- The 61st request in a minute gets `429` with `Retry-After`, and is logged as a `WARNING`.
+- The limit is counted per client IP; another IP is not affected.
+- Requests are accepted again after a minute (time moved with `travel()`).
 
 **🏠 `tests/Feature/ExampleTest.php`**: the React page on `/` loads (with `withoutVite()`, so the test
 does not need a frontend build).

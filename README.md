@@ -19,6 +19,7 @@ Laravel JSON API + React frontend in a single Laravel project, SQLite database.
 | 🌳 Tree         | Indented hierarchy + Mermaid diagram (nice-to-have) |
 | 📝 Activity log | `spatie/laravel-activitylog` + every API request in `laravel.log` |
 | 🧪 Quality      | Pest tests, Larastan (static analysis), Laravel Pint (code style), see [docs/testing.md](docs/testing.md) |
+| 🔐 Security     | Rate limiting (60 requests/min per IP), validation, mass-assignment guard; what is missing without auth: [docs/security.md](docs/security.md) |
 | 📘 API docs     | Scramble: generated from the code, at `/docs/api` with "Try it" |
 | 🛠️ Dev tools    | Laravel Boost (MCP), Laravel Debugbar, Log Viewer, see [docs/development.md](docs/development.md) |
 
@@ -81,7 +82,8 @@ the API Resource: `/docs/api`.
 | `PUT/PATCH` | `/api/people/{id}`  | Update a person | 200     |
 | `DELETE`    | `/api/people/{id}`  | Delete a person | 204     |
 
-⚠️ Errors: `404` for a missing person, `422` with Laravel's standard `errors` object for validation failures.
+⚠️ Errors: `404` for a missing person, `422` with Laravel's standard `errors` object for validation failures,
+`429` when a client sends more than 60 requests per minute (`Retry-After` says when to try again).
 
 ### 👤 Person
 
@@ -152,10 +154,17 @@ local.INFO: API PUT /api/people/20 200 {"status":200,"duration_ms":26.3,"ip":"12
 
 ## 🖥️ Frontend
 
-- 📋 List of all people, add / edit form with a parent selector, delete with confirmation
-  (the confirmation says how many children will be kept without a parent).
-- ⚠️ Validation errors from the API are shown next to the fields; loading, refreshing, empty and failure
-  states are shown (with "Try again" when the list cannot be loaded).
+- 📋 List of all people, add / edit form with a parent selector, delete with confirmation in a native
+  `<dialog>` that says how many children will be kept without a parent (focus trap, Esc and an inert page
+  come from the browser; focus returns to the Delete button).
+- ⚠️ Validation errors from the API are shown next to the fields (linked with `aria-describedby`), and focus
+  moves to the first invalid field. Loading, refreshing, empty and failure states are shown (with
+  "Try again" when the list cannot be loaded); `404` and `429` get their own messages.
+- 🔢 The birth year is sent as typed, so a typo such as `19x0` comes back as a validation error instead of
+  being silently dropped (a `type="number"` input would turn it into an empty value).
+- 🧹 Deleting someone who was already deleted elsewhere (`404`) counts as done: the list is simply reloaded.
+- 📱 Basic styling only (the task puts advanced styling out of scope): one accent colour, shared button and
+  input styles, visible keyboard focus, no horizontal scrolling on a phone.
 - 🎯 The parent selector excludes the person being edited and all of their descendants
   (a UX aid only; the backend is the source of truth).
 - 🌳 **List / Family tree switch.** The tree is built on the client from `GET /api/people` (map by
@@ -176,6 +185,7 @@ Code (`resources/js`):
 | `components/App.jsx`            | Layout, list / tree switch, delete flow |
 | `components/PeopleTable.jsx`    | The list |
 | `components/PersonForm.jsx`     | Add / edit form with server-side validation errors |
+| `components/ConfirmDialog.jsx`  | Delete confirmation (native `<dialog>`) |
 | `components/FamilyTree.jsx`     | Indented hierarchy |
 | `components/MermaidDiagram.jsx` | Mermaid diagram |
 
@@ -196,10 +206,34 @@ Code (`resources/js`):
 - 🔁 **Cycle check walks the ancestor chain** with one query per generation. Family trees are shallow,
   so this is clear and fast enough; a recursive CTE would do it in one query at a larger scale.
   The walk also stops on an id it has already seen, so corrupt data cannot loop forever.
+- 🏛️ **Thin resource controller, no Action or Service classes for CRUD.** Each controller method is one to
+  three lines: validation lives in the Form Request and the `NoParentCycle` rule, and "delete keeps
+  children" in the foreign key. Single-action (invokable) classes such as `MovePerson` pay off when an
+  operation is reused from several entry points (API, console command, queued job) or grows its own logic.
+  The first candidate here would be a parent change with a transaction and row locks (see concurrent
+  edits above). The one service that exists, `ActivityLogService`, is there because the activity-log
+  package needs a class to plug in.
+- 🔁 **Idempotency.** `GET`, `PUT`/`PATCH` and `DELETE` are idempotent by design; `POST` is not. The form
+  disables **Save** while a request runs, so a double click does not create two people. An
+  `Idempotency-Key` header for client retries is described, not built: [docs/security.md](docs/security.md).
+- 🚦 **Rate limiting despite no auth.** A public API that writes to a database should not accept unlimited
+  requests; 60 per minute per IP is invisible to a person using the app and stops a script.
 - 🛡️ **Integrity in the database where possible:** "delete keeps children" is the foreign key's
-  `ON DELETE SET NULL`, not application code, so it also holds for deletes outside the API.
-- 📏 **Validation limits** that the task leaves open: names up to 100 characters, birth year from 1 to the
-  current year. A full update is required (`PUT` and `PATCH` share the Form Request).
+  `ON DELETE SET NULL`, not application code, so it also holds for deletes outside the API. `parent_id` has
+  its own index (SQLite, unlike MySQL, does not index foreign keys), so finding children and clearing them
+  on delete do not scan the table. It is a separate migration because the create migration was already
+  published.
+- 🧷 **Eloquent strict mode outside production** (`Model::shouldBeStrict()`): lazy loading (N+1), attributes
+  that are not fillable and attributes that were not selected throw instead of failing silently.
+- 📏 **Validation limits** that the task leaves open: names up to 100 characters (leading and trailing spaces
+  are trimmed, so a name of only spaces counts as missing), birth year from 1 to the current year.
+  A full update is required (`PUT` and `PATCH` share the Form Request).
+- 📅 **Birth years are not checked against each other** (a parent may have a later birth year than their
+  child). Genealogy years are often estimates, and the check would have to run in both directions (when a
+  parent's year changes, against all their children). It is a candidate rule, not an obvious one.
+- 🔤 **Sorting with diacritics:** the list is sorted by the database. SQLite compares bytes, so names starting
+  with `Đ`, `Š` or `Ž` come after `Z`. MySQL or PostgreSQL with a Croatian collation sorts them correctly;
+  a workaround for SQLite is not worth the code here.
 - ⚛️ **No React router, no data-fetching library.** One screen with a list / tree switch; plain `fetch` and
   a refetch after every change keep the list, the tree and the diagram consistent at the cost of one
   extra request.
@@ -211,8 +245,9 @@ Code (`resources/js`):
   "causer" is recorded, only the source (API with IP, or console). The log is not shown in the React app;
   it is read in `laravel.log` / `/log-viewer` and in the `activity_log` table. Old entries can be removed
   with `php artisan activitylog:clean` (365 days by default).
-- 🛠️ **Development tools are dev dependencies** (Debugbar, Log Viewer, Scramble). Log Viewer and the API docs
-  have no authentication, matching the task's scope; Scramble only serves docs in the `local` environment.
+- 🛠️ **Development tools are dev dependencies** (Debugbar, Log Viewer, Scramble), so `composer install --no-dev`
+  leaves them out. Locally they are open, matching the task's scope; Scramble serves docs only in the `local`
+  environment and Log Viewer answers `403` in production until a gate is defined.
 
 ---
 
@@ -228,19 +263,35 @@ while an indented hierarchy would have to show a person under each parent (or pi
 
 ## ⏱️ Time spent and unfinished work
 
-- ⏱️ **Time spent:** 2 hours.
+Taken from the git history and the session logs (8 December 2026, local time):
+
+| Time | Work | Duration |
+| ---- | ---- | -------- |
+| 09:37–10:12 | Project setup: Laravel skeleton, Pest, Larastan, Laravel Boost, public repository (commit `69fbaf4`) | ~35 min |
+| 10:12–10:34 | The task: steps 1–7 below, plus Scramble, Debugbar and Log Viewer (commit `25292e2`) | ~22 min |
+| 10:36–11:56 | Activity log, API request logging, documentation (commit `e5ec58c`); includes a break of about 70 minutes, not counted | ~10 min |
+| 12:00–12:20 | Review: rate limiting, [docs/security.md](docs/security.md), edge cases with tests, basic UI pass, documentation | ~20 min |
+
+- ⏱️ **Time spent:** about 1.5 hours of work, inside the 2-hour box. The task itself took about 22 minutes
+  because the decisions (data model, integrity rules, order of work, two-parent design) were written down
+  before that phase and the code was written by an AI assistant from them (see "Use of AI assistance").
+  Reading the task and preparing those decisions happened before 09:37 and is not in the git history.
 - 🗺️ **Order of work** (by priority, so that whatever did not fit would be the least important part):
   backend with the integrity rules → factory and seeder → tests for the rules → React flow → indented
   tree → Mermaid → README. All steps were finished. Extras afterwards: development tools (Debugbar,
-  Log Viewer, Scramble) and the activity log with API logging.
+  Log Viewer, Scramble), the activity log with API logging, rate limiting and a review pass for edge cases.
 
 Not done, consciously:
 
-- 🧪 **No frontend automated tests.** The React flow was checked by hand in the browser (validation errors,
-  create, edit with the filtered parent selector, delete with children kept, tree and diagram refresh,
-  a hostile name in the Mermaid diagram). The backend, where data integrity lives, is covered by
-  33 Pest tests through the HTTP API (rules, validation, CRUD, activity log and API logging).
+- 🧪 **No frontend automated tests.** The React flow was checked by hand in the browser (validation errors
+  and focus, create, edit with the filtered parent selector, delete with children kept, Esc and Cancel in
+  the dialog, tree and diagram refresh, a hostile name in the Mermaid diagram, a 375 px wide screen).
+  The backend, where data integrity lives, is covered by 46 Pest tests, almost all through the HTTP API
+  (rules, validation and edge cases, CRUD, rate limiting, activity log and API logging).
 - 🔀 **No locking for concurrent edits** (see Assumptions and trade-offs).
+- 🔓 **No authentication or authorization** (out of scope). The plan (Sanctum SPA cookies, ownership, scoped
+  queries, policy, isolation tests) is in [docs/security.md](docs/security.md), with soft deletes and the
+  `Idempotency-Key` header.
 - 👁️ **No editing from the tree or the diagram** (read-only views; interactive diagram editing is out of scope).
 
 ---
