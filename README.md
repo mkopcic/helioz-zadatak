@@ -228,7 +228,7 @@ while an indented hierarchy would have to show a person under each parent (or pi
 
 ## ⏱️ Time spent and unfinished work
 
-- ⏱️ **Time spent:** _TODO: fill in the actual time._
+- ⏱️ **Time spent:** 2 hours.
 - 🗺️ **Order of work** (by priority, so that whatever did not fit would be the least important part):
   backend with the integrity rules → factory and seeder → tests for the rules → React flow → indented
   tree → Mermaid → README. All steps were finished. Extras afterwards: development tools (Debugbar,
