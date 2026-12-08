@@ -229,6 +229,17 @@ Code (`resources/js`):
   The first candidate here would be a parent change with a transaction and row locks (see concurrent
   edits above). The one service that exists, `ActivityLogService`, is there because the activity-log
   package needs a class to plug in.
+- 📬 **No queues, custom events, observers or notifications, on purpose.**
+  - **Notifications** need a recipient, and without users there is none. With users they would be a
+    queued `Notification` (for example "a person in your family was deleted").
+  - **Queued writes** (to survive a database outage) would break the contract the app depends on: the API
+    could only answer "accepted" (`202`), with no `422` for a cycle and no id for the new person.
+    A `database` queue would also live in the database that is down. Queues belong to slow or external
+    work: exporting a large tree, importing a GEDCOM file, sending mail.
+  - **Events and observers** pay off when one change needs several independent reactions. Today there is
+    one (the activity log), and it already runs on Eloquent model events: `LogsActivity` and the
+    `deleting` hook in `Person::booted()`. A separate observer or event/listener pair would only move that
+    code further from the model.
 - 🔁 **Idempotency.** `GET`, `PUT`/`PATCH` and `DELETE` are idempotent by design; `POST` is not. The form
   disables **Save** while a request runs, so a double click does not create two people. An
   `Idempotency-Key` header for client retries is described, not built: [docs/security.md](docs/security.md).
@@ -307,6 +318,11 @@ Not done, consciously:
   the dialog, tree and diagram refresh, a hostile name in the Mermaid diagram, a 375 px wide screen).
   The backend, where data integrity lives, is covered by 51 Pest tests, almost all through the HTTP API
   (rules, validation and edge cases, CRUD, rate limiting, activity log and API logging).
+  Next step: **Vitest** for the pure functions in `resources/js/family.js`, which hold the frontend logic
+  and need no browser: `buildFamilyTree`, `toMermaid` with `escapeMermaidLabel`, and
+  `selfAndDescendantIds` (which people are hidden from the parent selector). Then **React Testing
+  Library** for the form (field errors from a `422`, focus on the first invalid field) and the delete
+  dialog (confirm, cancel, Esc).
 - 🔀 **No locking for concurrent edits** (see Assumptions and trade-offs).
 - 🔓 **No authentication or authorization** (out of scope). The plan (Sanctum SPA cookies, ownership, scoped
   queries, policy, isolation tests) is in [docs/security.md](docs/security.md), with soft deletes and the
