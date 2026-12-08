@@ -1,0 +1,12 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - database/
+        - routes/
+
+    # 0 (loosest) to 10 (strictest). Level 6 checks types, including missing
+    # parameter and return types, without the noise of strict mixed handling.
+    level: 6
