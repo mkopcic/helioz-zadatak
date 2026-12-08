@@ -69,6 +69,9 @@ return [
             - A parent change that would create a cycle (the new parent is a descendant) is rejected (`422`).
             - Deleting a person keeps their children; their `parent_id` becomes `null`.
 
+            **Rate limiting**: 60 requests per minute per client IP. Every response has `X-RateLimit-Limit`
+            and `X-RateLimit-Remaining`; over the limit the API answers `429` with `Retry-After`.
+
             **Try it**: every endpoint below can be called from this page. Run `php artisan migrate --seed`
             first to get a sample family. Validation errors use Laravel's standard `422` shape:
             `{"message": "...", "errors": {"field": ["..."]}}`.
